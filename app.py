@@ -1,12 +1,13 @@
-from flask import Flask, render_template, request, redirect, url_for
-from urllib.parse import urlparse
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 import ipaddress
 import os
 import socket
+from urllib.parse import urlparse
 
 from crawler import fetch_page
-from extractor import extract_content
 from document_store import DocumentStore
+from extractor import extract_content
+from novasearch_engine import BM25Ranker, SearchIndexer, TextPreprocessor
 from query_processor import process_query
 from search_engine import search_documents
 
@@ -18,6 +19,8 @@ try:
 except Exception:
     app.logger.exception("DocumentStore initialization failed; falling back to empty store")
     store = None
+
+preprocessor = TextPreprocessor()
 
 # Supported website shortcuts
 WEBSITES = {
@@ -83,6 +86,82 @@ def count_unique_domains(docs):
     return len(domains)
 
 
+def _doc_text(doc: dict) -> str:
+    content = doc.get("content")
+    if isinstance(content, dict):
+        text = content.get("text") or ""
+    else:
+        text = doc.get("text") or ""
+    return str(text)
+
+
+def bm25_search_fallback(query: str, docs: list, limit: int = 10) -> list:
+    """Notebook BM25 ranker adapted to existing DocumentStore documents."""
+    tokens = preprocessor.process(query)["filtered_tokens"]
+    if not tokens or not docs:
+        return []
+
+    indexer = SearchIndexer()
+    for idx, doc in enumerate(docs):
+        if not isinstance(doc, dict):
+            continue
+        doc_id = str(doc.get("document_id") or doc.get("id") or f"doc_{idx}")
+        title = str(doc.get("title") or "")
+        url = str(doc.get("url") or "")
+        text = _doc_text(doc)
+        doc_tokens = preprocessor.process(f"{title} {text}")["filtered_tokens"]
+        indexer.add_document({
+            "id": doc_id,
+            "document_id": doc_id,
+            "title": title,
+            "url": url,
+            "text": text,
+            "tokens": doc_tokens,
+        })
+
+    if indexer.total_documents == 0:
+        return []
+
+    ranker = BM25Ranker(indexer)
+    ranked = ranker.rank(tokens)[: max(1, limit)]
+
+    doc_map = {
+        str(d.get("document_id") or d.get("id")): d
+        for d in docs
+        if isinstance(d, dict)
+    }
+
+    formatted = []
+    for item in ranked:
+        original = doc_map.get(item["id"], {})
+        merged = dict(original)
+        merged.setdefault("document_id", item["id"])
+        merged.setdefault("title", item["title"])
+        merged.setdefault("url", item["url"])
+        merged["relevance_score"] = item["relevance_score"]
+        formatted.append(merged)
+    return formatted
+
+
+def run_hybrid_search(query: str, limit: int = 10):
+    docs = get_all_docs()
+    results = []
+
+    processed = process_query(query)
+    if isinstance(processed, dict) and processed.get("valid"):
+        try:
+            primary = search_documents(processed, docs)
+            if isinstance(primary, list):
+                results = primary
+        except Exception:
+            app.logger.exception("search_documents failed; falling back to BM25")
+
+    if not results and docs:
+        results = bm25_search_fallback(query, docs, limit=limit)
+
+    return results[: max(1, limit)]
+
+
 # Homepage and Search
 @app.route("/", methods=["GET", "POST"])
 def home():
@@ -102,10 +181,8 @@ def home():
             # 1. Search supported website shortcuts
             result = WEBSITES.get(website_name)
 
-            # 2. Search indexed documents
-            processed = process_query(search)
-            if isinstance(processed, dict) and processed.get("valid"):
-                results = search_documents(processed, get_all_docs())
+            # 2. Hybrid search (existing engine + BM25 fallback)
+            results = run_hybrid_search(search, limit=10)
 
             # 3. Display appropriate message
             if result and results:
@@ -127,6 +204,73 @@ def home():
         result=result,
         results=results,
     )
+
+
+# JSON API: Search (Render public URL integration)
+@app.route("/api/search", methods=["GET"])
+def api_search():
+    q = request.args.get("q", "").strip()
+    if not q:
+        return jsonify({"query": "", "count": 0, "results": []})
+
+    try:
+        limit = max(1, min(int(request.args.get("limit", 10)), 50))
+    except ValueError:
+        limit = 10
+
+    raw_results = run_hybrid_search(q, limit=limit)
+    safe_results = []
+    for item in raw_results:
+        if not isinstance(item, dict):
+            continue
+        text = _doc_text(item)
+        safe_results.append({
+            "document_id": item.get("document_id") or item.get("id"),
+            "title": item.get("title", ""),
+            "url": item.get("url", ""),
+            "snippet": (text[:220] + "...") if text else "",
+            "relevance_score": item.get("relevance_score"),
+        })
+
+    return jsonify({
+        "query": q,
+        "count": len(safe_results),
+        "results": safe_results,
+    })
+
+
+# JSON API: Crawl & Index
+@app.route("/api/index", methods=["POST"])
+def api_index():
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+
+    if not is_safe_url(url):
+        return jsonify({"error": "Invalid or unsafe URL"}), 400
+    if store is None:
+        return jsonify({"error": "Document storage unavailable"}), 503
+
+    html = fetch_page(url)
+    if html is None:
+        return jsonify({"error": "Crawling failed"}), 502
+
+    try:
+        extracted = extract_content(html, base_url=url)
+        document = store.add_document(url, extracted)
+        doc_id = (
+            document.get("document_id", "N/A")
+            if isinstance(document, dict)
+            else getattr(document, "document_id", "N/A")
+        )
+        return jsonify({
+            "status": "indexed",
+            "document_id": doc_id,
+            "url": url,
+            "total_documents": len(get_all_docs()),
+        })
+    except Exception:
+        app.logger.exception("API index failed for %s", url)
+        return jsonify({"error": "Failed to process or store page"}), 500
 
 
 # Crawler
@@ -209,7 +353,7 @@ def documents():
             if isinstance(doc, dict) and (
                 query in (doc.get("title") or "").lower()
                 or query in (doc.get("url") or "").lower()
-                or query in ((doc.get("content") or {}).get("text") or "").lower()
+                or query in _doc_text(doc).lower()
             )
         ]
     else:
