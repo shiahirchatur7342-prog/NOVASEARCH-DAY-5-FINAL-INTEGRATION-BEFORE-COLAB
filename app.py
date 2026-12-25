@@ -1,6 +1,7 @@
 from flask import Flask, jsonify, redirect, render_template, request, url_for
 import ipaddress
 import os
+import re
 import socket
 from urllib.parse import urlparse
 
@@ -95,6 +96,77 @@ def _doc_text(doc: dict) -> str:
     return str(text)
 
 
+def _compute_hybrid_fields(query: str, doc: dict, bm25_score: float = 0.0) -> dict:
+    q = (query or "").strip().lower()
+    title = str(doc.get("title") or "")
+    url = str(doc.get("url") or "")
+    snippet = str(doc.get("snippet") or _doc_text(doc)[:220])
+
+    title_l = title.lower()
+    url_l = url.lower()
+    snippet_l = snippet.lower()
+
+    query_tokens = set(preprocessor.process(q)["filtered_tokens"])
+    if not query_tokens and q:
+        query_tokens = set(re.findall(r"[\w\u0900-\u097F]+", q, flags=re.UNICODE))
+
+    doc_tokens = set(preprocessor.process(f"{title} {url} {snippet}")["filtered_tokens"])
+    matched_tokens = sorted(query_tokens & doc_tokens)
+
+    bonus = 0.0
+    sources = []
+
+    if bm25_score > 0:
+        sources.append("BM25")
+
+    if q and q in title_l:
+        bonus += 15.0
+        sources.append("Title")
+    elif any(t in title_l for t in matched_tokens):
+        bonus += 8.0
+        sources.append("Title")
+
+    if q and q in url_l:
+        bonus += 8.0
+        sources.append("URL")
+    elif any(t in url_l for t in matched_tokens):
+        bonus += 4.0
+        sources.append("URL")
+
+    if q and q in snippet_l:
+        bonus += 4.0
+        sources.append("Snippet")
+
+    if matched_tokens:
+        bonus += min(len(matched_tokens) * 2.0, 10.0)
+        if "Lexical" not in sources:
+            sources.append("Lexical")
+
+    existing_score = doc.get("score")
+    base_bm25 = float(bm25_score or doc.get("relevance_score") or 0.0)
+    if base_bm25 == 0.0 and isinstance(existing_score, (int, float)):
+        base_bm25 = float(existing_score)
+
+    hybrid_score = round(base_bm25 + bonus, 4)
+    match_source = " + ".join(sources) if sources else "Keyword"
+
+    existing_terms = doc.get("matched_terms")
+    if isinstance(existing_terms, (list, tuple)) and existing_terms:
+        matched_terms = list(existing_terms)
+    else:
+        matched_terms = matched_tokens or ([q] if q else [])
+
+    return {
+        "snippet": (snippet + "..." if snippet and not snippet.endswith("...") and len(_doc_text(doc)) > 220 else snippet),
+        "bm25_score": round(base_bm25, 4),
+        "relevance_score": round(base_bm25, 4),
+        "hybrid_score": hybrid_score,
+        "score": hybrid_score,
+        "match_source": match_source,
+        "matched_terms": matched_terms,
+    }
+
+
 def bm25_search_fallback(query: str, docs: list, limit: int = 10) -> list:
     """Notebook BM25 ranker adapted to existing DocumentStore documents."""
     tokens = preprocessor.process(query)["filtered_tokens"]
@@ -123,7 +195,7 @@ def bm25_search_fallback(query: str, docs: list, limit: int = 10) -> list:
         return []
 
     ranker = BM25Ranker(indexer)
-    ranked = ranker.rank(tokens)[: max(1, limit)]
+    ranked = ranker.rank(tokens)[: max(1, limit * 2)]
 
     doc_map = {
         str(d.get("document_id") or d.get("id")): d
@@ -138,9 +210,11 @@ def bm25_search_fallback(query: str, docs: list, limit: int = 10) -> list:
         merged.setdefault("document_id", item["id"])
         merged.setdefault("title", item["title"])
         merged.setdefault("url", item["url"])
-        merged["relevance_score"] = item["relevance_score"]
+        merged.update(_compute_hybrid_fields(query, merged, bm25_score=item["relevance_score"]))
         formatted.append(merged)
-    return formatted
+
+    formatted.sort(key=lambda d: d.get("hybrid_score", 0.0), reverse=True)
+    return formatted[: max(1, limit)]
 
 
 def run_hybrid_search(query: str, limit: int = 10):
@@ -157,9 +231,18 @@ def run_hybrid_search(query: str, limit: int = 10):
             app.logger.exception("search_documents failed; falling back to BM25")
 
     if not results and docs:
-        results = bm25_search_fallback(query, docs, limit=limit)
+        return bm25_search_fallback(query, docs, limit=limit)
 
-    return results[: max(1, limit)]
+    enriched = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        merged = dict(item)
+        merged.update(_compute_hybrid_fields(query, merged, bm25_score=float(merged.get("relevance_score") or 0.0)))
+        enriched.append(merged)
+
+    enriched.sort(key=lambda d: d.get("hybrid_score", 0.0), reverse=True)
+    return enriched[: max(1, limit)]
 
 
 # Homepage and Search
@@ -228,8 +311,10 @@ def api_search():
             "document_id": item.get("document_id") or item.get("id"),
             "title": item.get("title", ""),
             "url": item.get("url", ""),
-            "snippet": (text[:220] + "...") if text else "",
+            "snippet": item.get("snippet") or ((text[:220] + "...") if text else ""),
             "relevance_score": item.get("relevance_score"),
+            "hybrid_score": item.get("hybrid_score"),
+            "match_source": item.get("match_source"),
         })
 
     return jsonify({
