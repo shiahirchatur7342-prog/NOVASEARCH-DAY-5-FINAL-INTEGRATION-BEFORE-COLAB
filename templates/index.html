@@ -183,7 +183,7 @@
             place-items: center;
             justify-content: center;
             overflow: hidden;
-            margin-bottom: 0 auto 14px;
+            margin: 0 auto 14px;
             animation: floatSlow 5s ease-in-out infinite;
         }
 
@@ -197,12 +197,10 @@
             height: 100%;
             object-fit: contain;
             background: #050b1d;
-            object-position: 35% center;
+            object-position: center 50%;
             margin: 0 auto;
             float: none;
             transform: translateX(-6px);
-            display: block;
-            object-position: center 50%;
             display: block;
         }
 
@@ -346,10 +344,31 @@
             border-top: 1px solid rgba(130, 170, 220, 0.2);
         }
 
+        .result-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+
+        .hybrid-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #b7f4ff;
+            background: rgba(24, 156, 255, 0.2);
+            border: 1px solid rgba(93, 218, 255, 0.65);
+            white-space: nowrap;
+        }
+
         .search-result h3 {
             color: #ffffff;
             font-size: 17px;
-            margin-bottom: 8px;
+            margin-bottom: 0;
         }
 
         .search-result a {
@@ -429,10 +448,10 @@
 
     <main>
         <section class="hero">
-           <div class="hero-emblem" aria-hidden="true">
-             <img id="heroLogoImg" src="{{ url_for('static', filename='images/nova-hero-logo.png') }}" alt="">
-            <span class="hero-emblem-glyph" id="heroGlyph" style="display:none;">&#10022;</span>
-           </div>
+            <div class="hero-emblem" aria-hidden="true">
+                <img id="heroLogoImg" src="{{ url_for('static', filename='images/nova-hero-logo.png') }}" alt="">
+                <span class="hero-emblem-glyph" id="heroGlyph" style="display:none;">&#10022;</span>
+            </div>
 
             <h1>NovaSearch</h1>
             <p class="tagline">Search Smarter. Explore More.</p>
@@ -470,7 +489,9 @@
 
                 {% if result %}
                 <article class="search-result">
-                    <h3>Website Shortcut</h3>
+                    <div class="result-header">
+                        <h3>Website Shortcut</h3>
+                    </div>
                     <a href="{{ result }}" target="_blank" rel="noopener noreferrer">
                         Open {{ search }}
                     </a>
@@ -480,18 +501,23 @@
 
                 {% for item in results %}
                 <article class="search-result">
-                    <h3>
-                        <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
-                            {{ item.title }}
-                        </a>
-                    </h3>
+                    <div class="result-header">
+                        <h3>
+                            <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
+                                {{ item.title }}
+                            </a>
+                        </h3>
+                        <span class="hybrid-badge">
+                            Hybrid: {{ item.hybrid_score|default(item.score, true) }} ({{ item.match_source|default('Hybrid', true) }})
+                        </span>
+                    </div>
                     <p>{{ item.snippet }}</p>
                     <small>
                         {{ item.url }}
                         <br>
-                        Relevance: {{ item.score }}
+                        BM25: {{ item.bm25_score|default(item.relevance_score|default(0, true), true) }} · Hybrid Score: {{ item.hybrid_score|default(item.score, true) }}
                         <br>
-                        Matched: {{ item.matched_terms|join(', ') }}
+                        Matched: {{ (item.matched_terms|join(', ')) if item.matched_terms else (item.match_source|default('Keyword', true)) }}
                     </small>
                 </article>
                 {% endfor %}
@@ -571,3 +597,4 @@
 </script>
 </body>
 </html>
+```[cite: 7]
