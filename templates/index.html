@@ -108,7 +108,6 @@
             background: #050b1d;
             box-shadow: 0 0 12px rgba(0, 207, 255, 0.55);
             display: flex;
-            place-items: center;
             align-items: center;
             justify-content: center;
             padding: 3px;
@@ -178,10 +177,7 @@
                 0 0 24px rgba(0, 207, 255, 0.65),
                 0 0 55px rgba(0, 207, 255, 0.35);
             display: grid;
-            object-position: 35% center;
-            transform: translateX(-6px);
             place-items: center;
-            justify-content: center;
             overflow: hidden;
             margin: 0 auto 14px;
             animation: floatSlow 5s ease-in-out infinite;
@@ -198,8 +194,6 @@
             object-fit: contain;
             background: #050b1d;
             object-position: center 50%;
-            margin: 0 auto;
-            float: none;
             transform: translateX(-6px);
             display: block;
         }
@@ -386,6 +380,13 @@
             margin: 6px 0;
         }
 
+        .search-result mark {
+            background: rgba(250, 204, 21, 0.28);
+            color: #fff3b0;
+            padding: 0 3px;
+            border-radius: 3px;
+        }
+
         .search-result small {
             color: #8ea5cc;
             line-height: 1.7;
@@ -466,7 +467,7 @@
                     value="{{ search|default('', true) }}"
                     maxlength="200"
                     autocomplete="off"
-                    placeholder="Search anything... (e.g. google, youtube)"
+                    placeholder="Search in English, Hindi, or Hinglish..."
                     aria-label="Search NovaSearch"
                     required
                 >
@@ -511,7 +512,13 @@
                             Hybrid: {{ item.hybrid_score|default(item.score, true) }} ({{ item.match_source|default('Hybrid', true) }})
                         </span>
                     </div>
-                    <p>{{ item.snippet }}</p>
+                    <p>
+                        {% if item.snippet_html %}
+                            {{ item.snippet_html | safe }}
+                        {% else %}
+                            {{ item.snippet }}
+                        {% endif %}
+                    </p>
                     <small>
                         {{ item.url }}
                         <br>
@@ -547,10 +554,11 @@
     }
 
     const canvas = document.getElementById("starCanvas");
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas ? canvas.getContext("2d") : null;
     let stars = [];
 
     function resizeCanvas() {
+        if (!canvas || !ctx) return;
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
         stars = [];
@@ -567,6 +575,7 @@
     }
 
     function animateStars() {
+        if (!canvas || !ctx) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         stars.forEach((star) => {
@@ -584,18 +593,19 @@
         requestAnimationFrame(animateStars);
     }
 
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
-    animateStars();
+    if (canvas && ctx) {
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+        animateStars();
+    }
 
     document.addEventListener("keydown", (event) => {
         if (event.key === "/" && document.activeElement.tagName !== "INPUT") {
             event.preventDefault();
-            document.getElementById("novaSearchInput").focus();
+            const searchInput = document.getElementById("novaSearchInput");
+            if (searchInput) searchInput.focus();
         }
     });
 </script>
 </body>
 </html>
-```[cite: 7]
-```[cite: 7]
