@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#030a1e">
+    <meta name="theme-color" content="#05112e">
     <title>NovaSearch | Search Smarter. Explore More.</title>
 
     <style>
@@ -16,8 +16,8 @@
         html, body {
             min-height: 100vh;
             font-family: "Segoe UI", Arial, sans-serif;
-            color: #eef6ff;
-            background: #030a1e;
+            color: #f4f9ff;
+            background: #05112e;
             overflow-x: hidden;
         }
 
@@ -29,24 +29,28 @@
             flex-direction: column;
             justify-content: space-between;
             background:
-                radial-gradient(circle at 50% 24%, rgba(45, 140, 255, 0.24), transparent 55%),
-                radial-gradient(circle at 80% 62%, rgba(138, 66, 255, 0.2), transparent 50%),
-                radial-gradient(circle at 50% 48%, rgba(3, 14, 42, 0.28), rgba(2, 7, 22, 0.86) 86%),
+                radial-gradient(circle at 50% 22%, rgba(56, 189, 255, 0.28), transparent 52%),
+                radial-gradient(circle at 82% 58%, rgba(152, 92, 255, 0.25), transparent 48%),
+                radial-gradient(circle at 18% 72%, rgba(0, 229, 255, 0.16), transparent 45%),
                 url("{{ url_for('static', filename='images/cosmic-background.webp') }}") center / cover no-repeat fixed;
+            filter: contrast(1.08) saturate(1.18);
         }
 
+        /* Light edge vignette so center artwork stays vivid */
         .cosmic-page::before {
             content: "";
             position: fixed;
             inset: 0;
             pointer-events: none;
             z-index: 0;
-            background: linear-gradient(
-                180deg,
-                rgba(2, 8, 24, 0.42) 0%,
-                rgba(2, 10, 30, 0.18) 50%,
-                rgba(2, 7, 22, 0.82) 100%
-            );
+            background:
+                radial-gradient(circle at 50% 45%, rgba(4, 15, 42, 0.08) 0%, rgba(2, 9, 28, 0.56) 100%),
+                linear-gradient(
+                    180deg,
+                    rgba(3, 12, 36, 0.28) 0%,
+                    rgba(3, 14, 42, 0.05) 48%,
+                    rgba(2, 9, 28, 0.62) 100%
+                );
         }
 
         #starCanvas {
@@ -74,10 +78,10 @@
             min-height: 64px;
             padding: 10px 22px;
             border-radius: 999px;
-            border: 1px solid rgba(93, 212, 255, 0.65);
-            background: rgba(6, 18, 49, 0.78);
-            backdrop-filter: blur(12px);
-            box-shadow: 0 0 24px rgba(24, 156, 255, 0.28);
+            border: 1px solid rgba(110, 226, 255, 0.82);
+            background: rgba(8, 24, 64, 0.62);
+            backdrop-filter: blur(14px);
+            box-shadow: 0 0 28px rgba(42, 182, 255, 0.36);
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -91,9 +95,9 @@
             font-size: 21px;
             font-weight: 800;
             letter-spacing: 1px;
-            color: #46d2ff;
+            color: #5ce1ff;
             text-decoration: none;
-            text-shadow: 0 0 14px rgba(0, 207, 255, 0.65);
+            text-shadow: 0 0 16px rgba(0, 217, 255, 0.8);
         }
 
         .logo span {
@@ -104,9 +108,9 @@
             width: 48px;
             height: 44px;
             border-radius: 10px;
-            border: 1px solid rgba(93, 218, 255, 0.85);
-            background: #050b1d;
-            box-shadow: 0 0 12px rgba(0, 207, 255, 0.55);
+            border: 1px solid rgba(110, 226, 255, 0.92);
+            background: rgba(6, 16, 42, 0.85);
+            box-shadow: 0 0 14px rgba(0, 217, 255, 0.65);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -132,7 +136,7 @@
         }
 
         .nav-links a {
-            color: #dceeff;
+            color: #e8f5ff;
             text-decoration: none;
             font-size: 14px;
             font-weight: 600;
@@ -144,8 +148,8 @@
         .nav-links a.active,
         .nav-links a:hover {
             color: #ffffff;
-            background: linear-gradient(90deg, rgba(23, 132, 255, 0.88), rgba(59, 214, 255, 0.88));
-            box-shadow: 0 0 16px rgba(59, 214, 255, 0.45);
+            background: linear-gradient(90deg, rgba(28, 146, 255, 0.95), rgba(74, 224, 255, 0.95));
+            box-shadow: 0 0 18px rgba(74, 224, 255, 0.6);
         }
 
         /* Center Stage */
@@ -170,12 +174,12 @@
         .hero-emblem {
             width: 220px;
             height: 195px;
-            border-radius: 16px;
-            border: 2px solid #42dfff;
-            background: #050b1d;
+            border-radius: 18px;
+            border: 2px solid #5ce8ff;
+            background: rgba(6, 17, 46, 0.72);
             box-shadow:
-                0 0 24px rgba(0, 207, 255, 0.65),
-                0 0 55px rgba(0, 207, 255, 0.35);
+                0 0 28px rgba(0, 217, 255, 0.75),
+                0 0 64px rgba(130, 88, 255, 0.35);
             display: grid;
             place-items: center;
             overflow: hidden;
@@ -192,7 +196,6 @@
             width: 100%;
             height: 100%;
             object-fit: contain;
-            background: #050b1d;
             object-position: center 50%;
             transform: translateX(-6px);
             display: block;
@@ -209,16 +212,18 @@
             font-size: clamp(38px, 5.5vw, 64px);
             font-weight: 800;
             letter-spacing: 1.5px;
-            background: linear-gradient(90deg, #ffffff, #57eaff, #9c8cff);
+            background: linear-gradient(90deg, #ffffff, #6ef0ff, #b8a8ff);
             background-clip: text;
             -webkit-background-clip: text;
             color: transparent;
+            filter: drop-shadow(0 4px 20px rgba(0, 198, 255, 0.45));
             margin-bottom: 8px;
         }
 
         .tagline {
-            color: #dceeff;
+            color: #eaf6ff;
             font-size: clamp(14px, 1.6vw, 18px);
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
             margin-bottom: 24px;
         }
 
@@ -228,18 +233,18 @@
             gap: 10px;
             width: 100%;
             min-height: 58px;
-            border: 1.5px solid rgba(93, 218, 255, 0.92);
+            border: 1.5px solid rgba(110, 228, 255, 0.98);
             border-radius: 999px;
             padding: 8px 10px 8px 22px;
-            background: rgba(5, 16, 44, 0.86);
-            backdrop-filter: blur(12px);
+            background: rgba(7, 21, 56, 0.74);
+            backdrop-filter: blur(14px);
             box-shadow:
-                0 0 28px rgba(38, 178, 255, 0.42),
-                inset 0 0 14px rgba(38, 178, 255, 0.16);
+                0 0 32px rgba(48, 192, 255, 0.5),
+                inset 0 0 16px rgba(56, 210, 255, 0.22);
         }
 
         .search-icon {
-            color: #9be8ff;
+            color: #b4f1ff;
             font-size: 18px;
             user-select: none;
             flex-shrink: 0;
@@ -258,7 +263,7 @@
         }
 
         .search-input::placeholder {
-            color: rgba(212, 232, 255, 0.78);
+            color: rgba(226, 242, 255, 0.84);
         }
 
         .search-submit {
@@ -269,19 +274,19 @@
             white-space: nowrap;
             border: none;
             border-radius: 999px;
-            background: linear-gradient(135deg, #1b88ff, #3bd6ff);
+            background: linear-gradient(135deg, #1b88ff, #4be3ff);
             color: #ffffff;
             font-size: 15px;
             font-weight: 700;
             padding: 13px 26px;
             cursor: pointer;
-            box-shadow: 0 0 18px rgba(59, 214, 255, 0.55);
+            box-shadow: 0 0 20px rgba(75, 227, 255, 0.65);
             transition: 0.2s ease;
         }
 
         .search-submit:hover {
             transform: translateY(-1px) scale(1.03);
-            box-shadow: 0 0 24px rgba(59, 214, 255, 0.82);
+            box-shadow: 0 0 28px rgba(75, 227, 255, 0.9);
         }
 
         .shortcuts {
@@ -294,11 +299,11 @@
 
         .shortcut {
             padding: 8px 16px;
-            border: 1px solid rgba(110, 190, 255, 0.38);
+            border: 1px solid rgba(124, 214, 255, 0.56);
             border-radius: 999px;
-            color: #d6e8ff;
-            background: rgba(8, 22, 54, 0.74);
-            backdrop-filter: blur(8px);
+            color: #e9f6ff;
+            background: rgba(9, 27, 68, 0.66);
+            backdrop-filter: blur(10px);
             text-decoration: none;
             font-size: 13px;
             transition: 0.2s ease;
@@ -306,8 +311,8 @@
 
         .shortcut:hover {
             color: #ffffff;
-            border-color: #52eaff;
-            box-shadow: 0 0 15px rgba(0, 207, 255, 0.4);
+            border-color: #66efff;
+            box-shadow: 0 0 18px rgba(0, 220, 255, 0.55);
             transform: translateY(-2px);
         }
 
@@ -318,24 +323,24 @@
         }
 
         .result-toast {
-            background: rgba(5, 16, 44, 0.9);
-            border: 1px solid rgba(93, 218, 255, 0.5);
+            background: rgba(7, 21, 58, 0.78);
+            border: 1px solid rgba(110, 228, 255, 0.72);
             border-radius: 18px;
             padding: 24px;
-            backdrop-filter: blur(12px);
-            box-shadow: 0 0 25px rgba(0, 207, 255, 0.18);
+            backdrop-filter: blur(14px);
+            box-shadow: 0 0 30px rgba(0, 212, 255, 0.28);
             overflow-wrap: anywhere;
         }
 
         .result-message {
-            color: #68eaff;
+            color: #79f0ff;
             font-size: 17px;
             margin-bottom: 16px;
         }
 
         .search-result {
             padding: 16px 0;
-            border-top: 1px solid rgba(130, 170, 220, 0.2);
+            border-top: 1px solid rgba(145, 200, 255, 0.24);
         }
 
         .result-header {
@@ -353,9 +358,9 @@
             border-radius: 999px;
             font-size: 12px;
             font-weight: 700;
-            color: #b7f4ff;
-            background: rgba(24, 156, 255, 0.2);
-            border: 1px solid rgba(93, 218, 255, 0.65);
+            color: #d6f9ff;
+            background: rgba(34, 174, 255, 0.26);
+            border: 1px solid rgba(110, 228, 255, 0.8);
             white-space: nowrap;
         }
 
@@ -366,7 +371,7 @@
         }
 
         .search-result a {
-            color: #68eaff;
+            color: #79f0ff;
             text-decoration: none;
         }
 
@@ -375,20 +380,20 @@
         }
 
         .search-result p {
-            color: #c3d2ec;
+            color: #dbe9ff;
             line-height: 1.6;
             margin: 6px 0;
         }
 
         .search-result mark {
-            background: rgba(250, 204, 21, 0.28);
-            color: #fff3b0;
+            background: rgba(250, 204, 21, 0.34);
+            color: #fff6bd;
             padding: 0 3px;
             border-radius: 3px;
         }
 
         .search-result small {
-            color: #8ea5cc;
+            color: #a7c2ea;
             line-height: 1.7;
         }
 
@@ -396,15 +401,15 @@
         footer {
             text-align: center;
             padding: 16px 20px 22px;
-            color: rgba(212, 232, 255, 0.85);
+            color: rgba(232, 246, 255, 0.9);
             font-size: 13px;
-            border-top: 1px solid rgba(100, 200, 255, 0.14);
-            background: rgba(2, 8, 24, 0.65);
-            backdrop-filter: blur(8px);
+            border-top: 1px solid rgba(115, 218, 255, 0.24);
+            background: rgba(4, 14, 40, 0.62);
+            backdrop-filter: blur(10px);
         }
 
         footer span {
-            color: #49d5ff;
+            color: #5ce4ff;
             font-weight: 700;
         }
 
@@ -586,7 +591,7 @@
             }
             ctx.beginPath();
             ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(165, 224, 255, ${star.opacity})`;
+            ctx.fillStyle = `rgba(178, 234, 255, ${star.opacity})`;
             ctx.fill();
         });
 
