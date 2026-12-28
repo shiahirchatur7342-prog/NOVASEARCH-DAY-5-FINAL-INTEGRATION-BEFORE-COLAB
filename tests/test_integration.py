@@ -9,11 +9,9 @@ from extractor import extract_content
 from query_processor import process_query
 from search_engine import search_documents
 
-
 HTML = """<html><head><title>Mars Research</title></head>
 <body><h1>Planet Mars</h1><p>NASA studies the geology of Mars.</p>
 <a href="/missions">Mars missions</a></body></html>"""
-
 
 class PipelineIntegrationTests(unittest.TestCase):
     @patch("crawler.requests.get")
@@ -37,7 +35,6 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(results[0]["document_id"], document["document_id"])
             self.assertEqual(results[0]["title"], "Mars Research")
             self.assertEqual(document["content"]["links"], ["https://example.com/missions"])
-
 
 if __name__ == "__main__":
     unittest.main()

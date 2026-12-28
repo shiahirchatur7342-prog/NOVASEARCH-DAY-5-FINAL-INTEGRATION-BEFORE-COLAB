@@ -1,8 +1,7 @@
 from flask import Flask, jsonify, redirect, render_template, request, url_for
-import ipaddress
 import os
 import re
-import socket
+from url_validator import is_safe_url
 from urllib.parse import urlparse
 
 from crawler import fetch_page
@@ -32,38 +31,6 @@ WEBSITES = {
     "wikipedia": "https://www.wikipedia.org",
 }
 
-
-def is_safe_url(url: str) -> bool:
-    """Check whether a URL uses a public HTTP or HTTPS address."""
-    try:
-        parsed = urlparse(url)
-
-        if parsed.scheme not in ("http", "https"):
-            return False
-
-        if not parsed.hostname or parsed.username or parsed.password:
-            return False
-
-        _ = parsed.port
-
-        addresses = socket.getaddrinfo(
-            parsed.hostname,
-            None,
-            type=socket.SOCK_STREAM,
-        )
-
-        if not addresses:
-            return False
-
-        for address in addresses:
-            ip = ipaddress.ip_address(address[4][0])
-            if not ip.is_global:
-                return False
-
-        return True
-
-    except (ValueError, OSError):
-        return False
 
 
 def get_all_docs():
