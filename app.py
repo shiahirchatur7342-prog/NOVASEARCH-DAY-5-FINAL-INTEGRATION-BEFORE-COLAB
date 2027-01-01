@@ -1,8 +1,9 @@
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from datetime import datetime, timezone
 import os
 import re
-from url_validator import is_safe_url
 from urllib.parse import urlparse
+
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 from crawler import fetch_page
 from document_store import DocumentStore
@@ -10,6 +11,7 @@ from extractor import extract_content
 from novasearch_engine import BM25Ranker, SearchIndexer, TextPreprocessor
 from query_processor import process_query
 from search_engine import search_documents
+from url_validator import is_safe_url
 
 app = Flask(__name__)
 
@@ -32,16 +34,120 @@ WEBSITES = {
 }
 
 
+def _extract_pg_title_and_content(extracted):
+    if isinstance(extracted, dict):
+        title = (extracted.get("title") or "Untitled").strip() or "Untitled"
+        content = (
+            extracted.get("content")
+            or extracted.get("text")
+            or extracted.get("body")
+            or ""
+        )
+        return title, str(content)
+
+    title = (getattr(extracted, "title", None) or "Untitled").strip() or "Untitled"
+    content = (
+        getattr(extracted, "content", None)
+        or getattr(extracted, "text", None)
+        or getattr(extracted, "body", None)
+        or ""
+    )
+    return title, str(content)
+
+
+def _open_pg_connection(database_url):
+    try:
+        import psycopg
+        return psycopg.connect(database_url), "psycopg"
+    except ImportError:
+        import psycopg2
+        return psycopg2.connect(database_url), "psycopg2"
+
+
+def _save_crawled_doc_to_postgres(url, extracted):
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return
+
+    title, content = _extract_pg_title_and_content(extracted)
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    try:
+        conn, _ = _open_pg_connection(database_url)
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT 1 FROM documents WHERE url = %s LIMIT 1",
+                        (url,),
+                    )
+                    if cur.fetchone() is None:
+                        cur.execute(
+                            """
+                            INSERT INTO documents (url, title, content, created_at)
+                            VALUES (%s, %s, %s, %s)
+                            """,
+                            (url, title, content, created_at),
+                        )
+        finally:
+            conn.close()
+    except Exception:
+        app.logger.exception("PostgreSQL insert failed for %s", url)
+
+
+def _load_docs_from_postgres():
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return []
+
+    try:
+        conn, _ = _open_pg_connection(database_url)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, url, title, content, created_at
+                    FROM documents
+                    ORDER BY id ASC
+                    """
+                )
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+
+        docs = []
+        for row in rows:
+            doc_id, url, title, content, created_at = row
+            text = str(content or "")
+            docs.append({
+                "document_id": str(doc_id),
+                "id": doc_id,
+                "url": str(url or ""),
+                "title": str(title or "Untitled"),
+                "content": {"text": text},
+                "text": text,
+                "created_at": str(created_at or ""),
+            })
+        return docs
+    except Exception:
+        app.logger.exception("Failed to read documents from PostgreSQL")
+        return []
+
 
 def get_all_docs():
-    if store is None:
-        return []
-    try:
-        docs = store.get_all_documents()
-        return docs if isinstance(docs, list) else []
-    except Exception:
-        app.logger.exception("Failed to read documents from store")
-        return []
+    docs = []
+    if store is not None:
+        try:
+            store_docs = store.get_all_documents()
+            if isinstance(store_docs, list):
+                docs = store_docs
+        except Exception:
+            app.logger.exception("Failed to read documents from store")
+
+    if docs:
+        return docs
+
+    return _load_docs_from_postgres()
 
 
 def count_unique_domains(docs):
@@ -309,6 +415,7 @@ def api_index():
     try:
         extracted = extract_content(html, base_url=url)
         document = store.add_document(url, extracted)
+        _save_crawled_doc_to_postgres(url, extracted)
         doc_id = (
             document.get("document_id", "N/A")
             if isinstance(document, dict)
@@ -358,6 +465,7 @@ def crawl():
                 try:
                     extracted = extract_content(html, base_url=submitted_url)
                     document = store.add_document(submitted_url, extracted)
+                    _save_crawled_doc_to_postgres(submitted_url, extracted)
 
                     doc_id = (
                         document.get("document_id", "N/A")
